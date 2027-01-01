@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ShaferRefine</RootNamespace>
+    <AssemblyName>ShaferRefine.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ShaferRefine.Tests" />
+  </ItemGroup>
+
+  <!-- The optics - lens model, glass catalogs, paraxial and exact traces, Seidel and Buchdahl coefficients, and the
+       writers for every lens format - are AberrationCalculator's, from external/AberrationCalculator. ShaferRefine adds
+       only what is its own: building a lens from a surface order. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\external\AberrationCalculator\src\AberrationCalculator.Core\AberrationCalculator.Core.csproj" />
+    <ProjectReference Include="..\..\external\AberrationCalculator\src\AberrationCalculator.IO\AberrationCalculator.IO.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\external\AberrationCalculator\catalogs\Glass\*.AGF" CopyToOutputDirectory="PreserveNewest" LinkBase="catalogs\Glass" />
+  </ItemGroup>
+
+  <!-- The native kernel (native/): built with CMake for the OS the build runs on when its sources change. The programs
+       copy it beside themselves (native/sfkernel.targets, which they import). Without CMake or a C++ compiler the build
+       goes on, and the C# code does the work. -->
+  <PropertyGroup>
+    <NativeSources>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\native'))</NativeSources>
+    <NativeOutput Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(NativeSources)\build\Release\sfkernel.dll</NativeOutput>
+    <NativeOutput Condition="$([MSBuild]::IsOSPlatform('Linux'))">$(NativeSources)/build/libsfkernel.so</NativeOutput>
+    <NativeOutput Condition="$([MSBuild]::IsOSPlatform('OSX'))">$(NativeSources)/build/libsfkernel.dylib</NativeOutput>
+  </PropertyGroup>
+  <Target Name="BuildNativeKernel" BeforeTargets="BeforeBuild" Condition="'$(NativeOutput)' != ''"
+          Inputs="$(NativeSources)\sfkernel.h;$(NativeSources)\dual.h;$(NativeSources)\layout.inl;$(NativeSources)\sfkernel.cpp;$(NativeSources)\CMakeLists.txt" Outputs="$(NativeOutput)">
+    <Exec Condition="$([MSBuild]::IsOSPlatform('Windows'))" ContinueOnError="true" StandardOutputImportance="low"
+          Command="cmake -S &quot;$(NativeSources)&quot; -B &quot;$(NativeSources)\build&quot; -A x64 &gt; NUL &amp;&amp; cmake --build &quot;$(NativeSources)\build&quot; --config Release" />
+    <Exec Condition="!$([MSBuild]::IsOSPlatform('Windows'))" ContinueOnError="true" StandardOutputImportance="low"
+          Command="cmake -S &quot;$(NativeSources)&quot; -B &quot;$(NativeSources)/build&quot; -DCMAKE_BUILD_TYPE=Release &gt; /dev/null &amp;&amp; cmake --build &quot;$(NativeSources)/build&quot;" />
+    <Touch Files="$(NativeOutput)" Condition="Exists('$(NativeOutput)')" />
+  </Target>
+</Project>

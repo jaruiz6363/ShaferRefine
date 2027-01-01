@@ -1,0 +1,32 @@
+<Project>
+  <!-- The native kernel next to a program: imported by the projects that run (the app, the command line, the tests),
+       which know the platform they are built or published for. A library project does not: the SDK takes the runtime
+       identifier away when it builds a reference.
+       ShaferRefine.Core builds the kernel with CMake for the OS the build runs on (native/build). Here it is copied as
+       sfkernel.dll, libsfkernel.so or libsfkernel.dylib when the program is for that same OS. Publishing for another
+       OS copies none, unless -p:NativeKernel names one built there: the release packages build each OS's kernel on it
+       (WSL for Linux, a Mac for macOS) and pass it in. Without a kernel the C# code does the work. -->
+  <PropertyGroup>
+    <NativeDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))</NativeDir>
+    <NativeHost Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</NativeHost>
+    <NativeHost Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</NativeHost>
+    <NativeHost Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</NativeHost>
+    <NativeTarget>$(NativeHost)</NativeTarget>
+    <NativeTarget Condition="'$(RuntimeIdentifier)' != '' and $(RuntimeIdentifier.StartsWith('win'))">win</NativeTarget>
+    <NativeTarget Condition="'$(RuntimeIdentifier)' != '' and $(RuntimeIdentifier.StartsWith('linux'))">linux</NativeTarget>
+    <NativeTarget Condition="'$(RuntimeIdentifier)' != '' and $(RuntimeIdentifier.StartsWith('osx'))">osx</NativeTarget>
+    <NativeName Condition="'$(NativeTarget)' == 'win'">sfkernel.dll</NativeName>
+    <NativeName Condition="'$(NativeTarget)' == 'linux'">libsfkernel.so</NativeName>
+    <NativeName Condition="'$(NativeTarget)' == 'osx'">libsfkernel.dylib</NativeName>
+    <NativeBuilt Condition="'$(NativeHost)' == 'win'">$(NativeDir)build\Release\sfkernel.dll</NativeBuilt>
+    <NativeBuilt Condition="'$(NativeHost)' == 'linux'">$(NativeDir)build/libsfkernel.so</NativeBuilt>
+    <NativeBuilt Condition="'$(NativeHost)' == 'osx'">$(NativeDir)build/libsfkernel.dylib</NativeBuilt>
+    <NativeKernel Condition="'$(NativeKernel)' == '' and '$(NativeTarget)' == '$(NativeHost)'">$(NativeBuilt)</NativeKernel>
+  </PropertyGroup>
+  <!-- After the references are built, so that Core has built the kernel before it is looked for. -->
+  <Target Name="CopyNativeKernel" AfterTargets="ResolveProjectReferences" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Include="$(NativeKernel)" Condition="'$(NativeKernel)' != '' and Exists('$(NativeKernel)')" Link="$(NativeName)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>
